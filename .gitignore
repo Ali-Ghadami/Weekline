@@ -1,0 +1,36 @@
+# Extracted Linux release. The source directory is also named weekline.
+/Weekline-*-linux-*/
+
+# Release packages, source archives and their checksums
+*.deb
+*.rpm
+*.AppImage
+*.tar.gz
+/Weekline-*-source.zip
+/SHA256SUMS
+
+# Dependencies, builds and test output
+node_modules/
+dist/
+build/
+release/
+target/
+coverage/
+*.tsbuildinfo
+
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.so.*
+
+# Local planner data, logs and environment settings
+*.sqlite*
+*.log
+.env
+.env.*
+!.env.example
+
+# Desktop metadata
+.DS_Store
+Thumbs.db
