@@ -1,0 +1,36 @@
+{
+  "name": "weekline",
+  "version": "1.0.0",
+  "description": "Offline weekly planner and desktop widget",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "build": "tsc && node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "package": "npm run build && node scripts/package.mjs",
+    "test:ui": "npm run build && node tests/ui.mjs && node tests/calendar.mjs && node tests/shell.mjs",
+    "benchmark": "tsx tests/store.bench.ts",
+    "postinstall": "node node_modules/electron/install.js"
+  },
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource-variable/inter": "6.0.1",
+    "@js-temporal/polyfill": "0.5.1",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
+  },
+  "private": true
+}

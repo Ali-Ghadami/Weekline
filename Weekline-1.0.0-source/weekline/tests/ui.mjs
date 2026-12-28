@@ -1,0 +1,125 @@
+import { _electron } from 'playwright-core'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import assert from 'node:assert/strict'
+const profile = await mkdtemp(join(tmpdir(), 'weekline-ui-'))
+const executablePath = process.env.WEEKLINE_EXE
+const options = {
+  executablePath,
+  args: executablePath ? [] : [resolve(import.meta.dirname, '..')],
+  env: { ...process.env, WEEKLINE_DATA_DIR: profile },
+}
+let app
+const errors = []
+async function launch() {
+  app = await _electron.launch(options)
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.locator('.app').waitFor()
+  return page
+}
+const btn = (page, name) => page.getByRole('button', { name, exact: true })
+async function create(page, kind, name) {
+  const dialog = page.getByRole('dialog', { name: 'Add ' + kind })
+  await dialog.locator('[name=title]').fill(name)
+  await dialog.locator('textarea').fill('Testing ' + name)
+  if (kind === 'mission') await dialog.locator('[name=estimate]').fill('50')
+  await btn(dialog, 'Create ' + kind).click()
+  await dialog.waitFor({ state: 'hidden' })
+}
+try {
+  let p = await launch()
+  await btn(p, 'Create activity').click()
+  await create(p, 'activity', 'Violin')
+  await btn(p, 'Add first stage').click()
+  await create(p, 'stage', 'Bowing')
+  await btn(p, 'Add mission').click()
+  await create(p, 'mission', 'Open strings')
+  const state = () => p.evaluate(() => window.weekline.snapshot())
+  await btn(p, 'Show widget').click()
+  const w = app.windows().find((pg) => pg !== p) ?? (await app.waitForEvent('window'))
+  w.setDefaultTimeout(10000)
+  w.on('pageerror', (err) => errors.push(err.message))
+  await p.getByText('Open strings', { exact: true }).click()
+  await p.locator('[name=description]').fill('An unsaved draft')
+  await w.getByText('Open strings', { exact: true }).click()
+  await w.locator('[name=title]').fill('Long bow')
+  await btn(w, 'Save changes').click()
+  await p.getByText('Changed in another window').waitFor()
+  assert.equal(await p.locator('[name=description]').inputValue(), 'An unsaved draft')
+  assert.ok(await btn(p, 'Save changes').isDisabled())
+  await btn(p, 'Load latest').click()
+  await p.waitForFunction(() => document.querySelector('[name=title]')?.value === 'Long bow')
+  await btn(p, 'Cancel').click()
+  await p.getByText('Long bow', { exact: true }).waitFor()
+  await p.getByRole('checkbox', { name: 'Complete mission Long bow' }).click()
+  await w.getByRole('checkbox', { name: 'Reopen mission Long bow' }).waitFor()
+  assert.equal((await state()).weekly[0].completed, 0)
+  await btn(p, 'Add session').click()
+  await p.getByLabel('Start time').fill('09:00')
+  await p.getByLabel('End time').fill('10:00')
+  await btn(p, 'Schedule').click()
+  await p.locator('.cal-block').waitFor()
+  await w.getByRole('checkbox', { name: 'Complete session Long bow' }).click()
+  await p.locator('.cal-check[aria-pressed=true]').waitFor()
+  const after = await state()
+  assert.equal(after.weekly[0].completed, 1)
+  assert.equal(after.sessions[0].duration, 60)
+  await w.getByText('Violin', { exact: true }).first().hover()
+  await btn(w, 'Edit Violin').click()
+  await w.locator('[name=target]').fill('1')
+  await btn(w, 'Save changes').click()
+  await p.locator('.goal.met').waitFor()
+  await btn(p, 'Activities').click()
+  await p.locator('.stage-details .link').click()
+  await create(p, 'mission', 'Scales')
+  await p.locator('.entry-title').filter({ hasText: 'Scales' }).press('Alt+ArrowUp')
+  await p.waitForFunction(() => document.querySelector('.entry-title span')?.textContent === 'Scales')
+  await p.locator('.mission').first().dragTo(p.locator('.mission').last())
+  await p.waitForFunction(() => document.querySelector('.entry-title span')?.textContent === 'Long bow')
+  await p.locator('.entry-title').filter({ hasText: 'Scales' }).click()
+  await btn(p, 'Archive').click()
+  await btn(p.getByRole('dialog', { name: 'Archive item?' }), 'Archive').click()
+  await p.getByText('Scales', { exact: true }).waitFor({ state: 'hidden' })
+  await btn(p, 'Statistics').click()
+  await btn(p, 'Change history').click()
+  await p.locator('.log').filter({ hasText: 'Completed' }).first().waitFor()
+  await btn(p, 'Settings').click()
+  await btn(p, 'dark').click()
+  await w.locator('html[data-theme=dark]').waitFor()
+  await p.getByLabel('Grid spacing').selectOption('15')
+  await p.getByLabel('From hour').selectOption('6')
+  await p.waitForFunction(() => document.querySelector('select[aria-label="From hour"]').value === '6')
+  await btn(p, 'Planner').click()
+  await p.locator('.cal-slot').first().waitFor()
+  assert.equal(await p.locator('.cal-slot').count(), 7 * 18 * 4)
+  await btn(p, 'Hide missions').click()
+  assert.equal(await p.locator('aside').isVisible(), false)
+  await btn(p, 'Show missions').click()
+  await p.locator('.week-range').click()
+  await p.getByRole('dialog').locator('[name=date]').fill('2025-01-02')
+  await btn(p, 'Show week').click()
+  await p.locator('.week-range').filter({ hasText: '2025' }).waitFor()
+  await btn(p, 'Today').click()
+  await p.locator('.cal-block').waitFor()
+  await btn(p, 'Hide widget').click()
+  await app.close()
+  app = undefined
+  p = await launch()
+  await p.locator('.goal.met').waitFor()
+  const saved = await state()
+  assert.equal(saved.settings.theme, 'dark')
+  assert.equal(saved.sessions[0].id, after.sessions[0].id)
+  assert.equal(saved.activities[0].stages[0].missions.length, 1)
+  assert.ok(saved.activities[0].stages[0].missions[0].completedAt)
+  assert.equal(saved.weekly[0].completed, 1)
+  assert.deepEqual(errors, [])
+  console.log(
+    'Passed hierarchy CRUD, ordering, dual-window editing, separate completions, goals, history, settings and restart.',
+  )
+} finally {
+  await app?.close()
+  await rm(profile, { recursive: true, force: true })
+}
